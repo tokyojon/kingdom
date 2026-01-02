@@ -1,0 +1,9 @@
+{
+  "name": "Oneness Kingdom",
+  "description": "A meta-social platform built on love, peace, and harmony. Experience a new international community focused on contribution, shared values, and a unique reward system.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}

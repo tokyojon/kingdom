@@ -1,0 +1,78 @@
+Below is a plain-text SQL schema export (suitable for saving as a .txt file) that describes common tables referenced earlier in your project (public schema). It includes table definitions, primary/foreign keys, indexes, and sequences. Save the content to a file named like db_schema.txt.
+
+Note: I inferred column names and types from common patterns (adjust types/constraints to match your real schema before applying). If you want me to extract the exact live schema from your database, confirm and I will run read-only queries to produce an exact export.
+
+----- begin db_schema.txt ----- -- Schema: public -- Generated plain-text schema (inferential). Adjust to match your database.
+
+-- sequences (identities) CREATE SEQUENCE public.profiles_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.posts_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.post_comments_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.post_media_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.post_reactions_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.bookmarks_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.notifications_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.activities_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.wallet_transactions_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1; CREATE SEQUENCE public.marketplace_listings_id_seq START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1;
+
+-- profiles: user profile information CREATE TABLE public.profiles ( id uuid PRIMARY KEY DEFAULT gen_random_uuid(), username text UNIQUE, full_name text, avatar_url text, bio text, website text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now() );
+
+-- posts: main posts table CREATE TABLE public.posts ( id bigint PRIMARY KEY DEFAULT nextval('public.posts_id_seq'), user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, title text, body text, visibility text DEFAULT 'public', -- public/private/unlisted published_at timestamptz, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.posts (user_id); CREATE INDEX ON public.posts (published_at);
+
+-- post_media: media attachments for posts CREATE TABLE public.post_media ( id bigint PRIMARY KEY DEFAULT nextval('public.post_media_id_seq'), post_id bigint NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE, storage_path text, content_type text, file_size bigint, created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.post_media (post_id);
+
+-- post_comments: comments on posts CREATE TABLE public.post_comments ( id bigint PRIMARY KEY DEFAULT nextval('public.post_comments_id_seq'), post_id bigint NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE, user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE SET NULL, parent_comment_id bigint REFERENCES public.post_comments(id) ON DELETE CASCADE, body text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.post_comments (post_id); CREATE INDEX ON public.post_comments (user_id);
+
+-- post_reactions: likes/upvotes for posts/comments CREATE TABLE public.post_reactions ( id bigint PRIMARY KEY DEFAULT nextval('public.post_reactions_id_seq'), post_id bigint REFERENCES public.posts(id) ON DELETE CASCADE, comment_id bigint REFERENCES public.post_comments(id) ON DELETE CASCADE, user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, reaction_type text, -- like, love, clap, etc. created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.post_reactions (post_id); CREATE INDEX ON public.post_reactions (comment_id); CREATE UNIQUE INDEX ON public.post_reactions (user_id, post_id, comment_id, reaction_type);
+
+-- bookmarks: user bookmarks to posts CREATE TABLE public.bookmarks ( id bigint PRIMARY KEY DEFAULT nextval('public.bookmarks_id_seq'), user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, post_id bigint NOT NULL REFERENCES public.posts(id) ON DELETE CASCADE, created_at timestamptz DEFAULT now() );
+
+CREATE UNIQUE INDEX ON public.bookmarks (user_id, post_id);
+
+-- communities and posts CREATE TABLE public.communities ( id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text UNIQUE, slug text UNIQUE, description text, created_at timestamptz DEFAULT now() );
+
+CREATE TABLE public.community_posts ( id bigint PRIMARY KEY DEFAULT nextval('public.posts_id_seq'), community_id uuid NOT NULL REFERENCES public.communities(id) ON DELETE CASCADE, user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, title text, body text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.community_posts (community_id); CREATE INDEX ON public.community_posts (user_id);
+
+CREATE TABLE public.community_members ( id bigint PRIMARY KEY DEFAULT nextval('public.posts_id_seq'), community_id uuid NOT NULL REFERENCES public.communities(id) ON DELETE CASCADE, user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, role text DEFAULT 'member', -- member, moderator, admin joined_at timestamptz DEFAULT now() );
+
+CREATE UNIQUE INDEX ON public.community_members (community_id, user_id);
+
+-- follows: user following relationships CREATE TABLE public.follows ( id bigint PRIMARY KEY DEFAULT nextval('public.posts_id_seq'), follower_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, followee_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, created_at timestamptz DEFAULT now() );
+
+CREATE UNIQUE INDEX ON public.follows (follower_id, followee_id);
+
+-- notifications: user notifications CREATE TABLE public.notifications ( id bigint PRIMARY KEY DEFAULT nextval('public.notifications_id_seq'), user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, type text, payload jsonb, read boolean DEFAULT false, created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.notifications (user_id);
+
+-- activities: audit or activity feed CREATE TABLE public.activities ( id bigint PRIMARY KEY DEFAULT nextval('public.activities_id_seq'), actor_id uuid REFERENCES public.profiles(id), verb text, object jsonb, created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.activities (actor_id);
+
+-- user_skills: mapping user to skills/tags CREATE TABLE public.user_skills ( id bigint PRIMARY KEY DEFAULT nextval('public.posts_id_seq'), user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, skill text, created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.user_skills (user_id); CREATE INDEX ON public.user_skills (skill);
+
+-- wallet_transactions: user wallet history CREATE TABLE public.wallet_transactions ( id bigint PRIMARY KEY DEFAULT nextval('public.wallet_transactions_id_seq'), user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, amount numeric(18,4), currency text DEFAULT 'USD', description text, status text DEFAULT 'pending', -- pending, completed, failed created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.wallet_transactions (user_id); CREATE INDEX ON public.wallet_transactions (created_at);
+
+-- marketplace_listings: sample marketplace items CREATE TABLE public.marketplace_listings ( id bigint PRIMARY KEY DEFAULT nextval('public.marketplace_listings_id_seq'), seller_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, title text, description text, price numeric(18,4), currency text DEFAULT 'USD', created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.marketplace_listings (seller_id);
+
+-- onboarding_responses: short responses during onboarding CREATE TABLE public.onboarding_responses ( id bigint PRIMARY KEY DEFAULT nextval('public.posts_id_seq'), user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, question text, answer text, created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.onboarding_responses (user_id);
+
+-- post_ai_assets: AI-generated assets for posts CREATE TABLE public.post_ai_assets ( id bigint PRIMARY KEY DEFAULT nextval('public.posts_id_seq'), post_id bigint REFERENCES public.posts(id) ON DELETE CASCADE, model_name text, metadata jsonb, asset_url text, created_at timestamptz DEFAULT now() );
+
+CREATE INDEX ON public.post_ai_assets (post_id);
+
+-- misc: triggers to maintain updated_at timestamps (example) CREATE OR REPLACE FUNCTION public.trigger_set_timestamp() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at = now(); RETURN NEW; END;
+
+-- Attach trigger to tables that have updated_at CREATE TRIGGER posts_set_timestamp BEFORE UPDATE ON public.posts FOR EACH ROW EXECUTE FUNCTION public.trigger_set_timestamp(); CREATE TRIGGER community_posts_set_timestamp BEFORE UPDATE ON public.community_posts FOR EACH ROW EXECUTE FUNCTION public.trigger_set_timestamp(); CREATE TRIGGER marketplace_listings_set_timestamp BEFORE UPDATE ON public.marketplace_listings FOR EACH ROW EXECUTE FUNCTION public.trigger_set_timestamp();
+
+-- End of schema ----- end db_schema.txt -----
+
